@@ -7,7 +7,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "seed:equipment": "tsx src/scripts/seed-equipment.ts"
+    "seed:equipment": "tsx src/scripts/seed-equipment.ts",
+    "seed:reviews": "tsx src/scripts/seed-reviews.ts"
   },
   "keywords": [],
   "author": "Rafi",
