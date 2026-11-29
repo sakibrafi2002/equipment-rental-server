@@ -17,6 +17,29 @@ router.get("/ids", verifyToken, verifyRenter, async (req, res) => {
   res.json(favorites.map((favorite) => String(favorite.equipmentId)));
 });
 
+// Customer: my favorites with the full equipment details
+router.get("/", verifyToken, verifyRenter, async (req, res) => {
+  const favorites = await favoritesCollection()
+    .aggregate([
+      { $match: { userEmail: req.user!.email } },
+      { $sort: { createdAt: -1 } },
+      {
+        $lookup: {
+          from: "equipment",
+          localField: "equipmentId",
+          foreignField: "_id",
+          as: "equipment",
+        },
+      },
+      { $unwind: "$equipment" },
+      { $match: { "equipment.status": "approved" } },
+      { $project: { _id: 0, equipmentId: 1, createdAt: 1, equipment: 1 } },
+    ])
+    .toArray();
+
+  res.json(favorites);
+});
+
 // Customer: add equipment to my favorites
 router.post("/:equipmentId", verifyToken, verifyRenter, async (req, res) => {
   const equipmentId = toObjectId(req.params.equipmentId);
