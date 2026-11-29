@@ -193,4 +193,57 @@ router.post("/", verifyToken, verifyRenter, async (req, res) => {
   }
 });
 
+// Customer: cancel an unpaid booking and release the reserved quantity
+router.post("/:id/cancel", verifyToken, verifyRenter, async (req, res) => {
+  const id = toObjectId(req.params.id);
+  if (!id) {
+    res.status(400).json({ message: "Invalid booking id." });
+    return;
+  }
+
+  const booking = await bookingsCollection().findOneAndUpdate(
+    {
+      _id: id,
+      "customer.email": req.user!.email,
+      status: "pending",
+      paymentStatus: "unpaid",
+    },
+    { $set: { status: "cancelled" } }
+  );
+
+  if (booking) {
+    await equipmentCollection().updateOne(
+      { _id: booking.equipmentId },
+      { $inc: { availableQuantity: booking.quantity } }
+    );
+
+    // Close the Stripe page so it can no longer be paid
+    if (booking.stripeSessionId) {
+      try {
+        await getStripe().checkout.sessions.expire(booking.stripeSessionId);
+      } catch {
+        // Already expired or completed, nothing more to do
+      }
+    }
+
+    res.json({ message: "Booking cancelled." });
+    return;
+  }
+
+  const existing = await bookingsCollection().findOne({
+    _id: id,
+    "customer.email": req.user!.email,
+  });
+  if (!existing) {
+    res.status(404).json({ message: "Booking not found." });
+    return;
+  }
+  if (existing.status === "cancelled") {
+    res.json({ message: "Booking was already cancelled." });
+    return;
+  }
+
+  res.status(409).json({ message: "This booking can no longer be cancelled." });
+});
+
 export default router;
