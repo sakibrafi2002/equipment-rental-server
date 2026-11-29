@@ -4,6 +4,7 @@ import cors from "cors";
 import { connectDB } from "./config/db";
 import equipmentRoutes from "./routes/equipment.routes";
 import adminRoutes from "./routes/admin.routes";
+import reviewRoutes from "./routes/review.routes";
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -11,8 +12,9 @@ const port = process.env.PORT || 5000;
 app.use(cors({ origin: process.env.CLIENT_URL }));
 app.use(express.json());
 
-app.use("/api/equipment", equipmentRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/equipment", equipmentRoutes);
+app.use("/api/reviews", reviewRoutes);
 
 
 app.get("/", (_req: Request, res: Response) => {
