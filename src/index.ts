@@ -6,6 +6,7 @@ import equipmentRoutes from "./routes/equipment.routes";
 import adminRoutes from "./routes/admin.routes";
 import reviewRoutes from "./routes/review.routes";
 import favoriteRoutes from "./routes/favorite.routes";
+import bookingRoutes from "./routes/booking.routes";
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -17,7 +18,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/equipment", equipmentRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/favorites", favoriteRoutes);
-
+app.use("/api/bookings", bookingRoutes);
 
 app.get("/", (_req: Request, res: Response) => {
   res.send("Equipment Rental Platform server is running");
