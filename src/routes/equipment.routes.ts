@@ -67,7 +67,7 @@ router.get("/", async (req, res) => {
   const page = Math.max(1, Math.floor(toNumber(req.query.page) ?? 1));
   const limit = Math.min(
     24,
-    Math.max(1, Math.floor(toNumber(req.query.limit) ?? 9))
+    Math.max(1, Math.floor(toNumber(req.query.limit) ?? 9)),
   );
 
   const [items, total] = await Promise.all([
@@ -184,7 +184,9 @@ router.put("/:id", verifyToken, verifyOwnerOrAdmin, async (req, res) => {
   }
 
   if (req.user!.role === "owner" && item.owner.email !== req.user!.email) {
-    res.status(403).json({ message: "You can only update your own equipment." });
+    res
+      .status(403)
+      .json({ message: "You can only update your own equipment." });
     return;
   }
 
@@ -207,7 +209,22 @@ router.delete("/:id", verifyToken, verifyOwnerOrAdmin, async (req, res) => {
   }
 
   if (req.user!.role === "owner" && item.owner.email !== req.user!.email) {
-    res.status(403).json({ message: "You can only delete your own equipment." });
+    res
+      .status(403)
+      .json({ message: "You can only delete your own equipment." });
+    return;
+  }
+
+  const activeBooking = await getDB()
+    .collection("bookings")
+    .findOne({
+      equipmentId: id,
+      status: { $in: ["pending", "confirmed"] },
+    });
+  if (activeBooking) {
+    res.status(409).json({
+      message: "This equipment has active bookings and cannot be deleted.",
+    });
     return;
   }
 
