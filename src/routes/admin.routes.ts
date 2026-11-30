@@ -5,6 +5,7 @@ import { escapeRegex } from "../utils/escape-regex";
 import { toObjectId } from "../utils/object-id";
 import { Equipment, EquipmentStatus } from "../types/equipment";
 import { Booking } from "../types/booking";
+import { cancelUnpaidBooking, completeBooking } from "../services/booking.service";
 
 const router = Router();
 
@@ -161,6 +162,52 @@ router.delete("/users/:id", verifyToken, verifyAdmin, async (req, res) => {
   await usersCollection().deleteOne({ _id: user._id });
 
   res.json({ message: "User deleted." });
+});
+
+// Admin: all bookings, newest first, with pagination
+router.get("/bookings", verifyToken, verifyAdmin, async (req, res) => {
+  const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 10)));
+  const bookings = getDB().collection<Booking>("bookings");
+
+  const [items, total] = await Promise.all([
+    bookings
+      .find()
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    bookings.countDocuments(),
+  ]);
+
+  res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
+});
+
+// Admin: complete a paid booking or cancel an unpaid one
+router.patch("/bookings/:id/status", verifyToken, verifyAdmin, async (req, res) => {
+  const id = toObjectId(req.params.id);
+  if (!id) {
+    res.status(400).json({ message: "Invalid booking id." });
+    return;
+  }
+
+  const status: unknown = req.body?.status;
+  if (status !== "completed" && status !== "cancelled") {
+    res.status(400).json({ message: "Status must be completed or cancelled." });
+    return;
+  }
+
+  const changed =
+    status === "completed" ? await completeBooking(id) : await cancelUnpaidBooking(id);
+  if (!changed) {
+    res.status(409).json({
+      message:
+        "Only paid confirmed bookings can be completed, and only unpaid pending bookings can be cancelled.",
+    });
+    return;
+  }
+
+  res.json({ message: `Booking ${status}.` });
 });
 
 export default router;

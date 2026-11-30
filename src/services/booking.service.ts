@@ -1,0 +1,46 @@
+import { ObjectId } from "mongodb";
+import { getDB } from "../config/db";
+import { getStripe } from "../config/stripe";
+import { Booking } from "../types/booking";
+import { Equipment } from "../types/equipment";
+
+const bookingsCollection = () => getDB().collection<Booking>("bookings");
+const equipmentCollection = () => getDB().collection<Equipment>("equipment");
+
+// A paid, confirmed booking is finished: the equipment is back and can be rented again
+export async function completeBooking(id: ObjectId): Promise<boolean> {
+  const booking = await bookingsCollection().findOneAndUpdate(
+    { _id: id, status: "confirmed", paymentStatus: "paid" },
+    { $set: { status: "completed" } }
+  );
+  if (!booking) return false;
+
+  await equipmentCollection().updateOne(
+    { _id: booking.equipmentId },
+    { $inc: { availableQuantity: booking.quantity } }
+  );
+  return true;
+}
+
+// An unpaid, pending booking is dropped: release the reserved quantity
+export async function cancelUnpaidBooking(id: ObjectId): Promise<boolean> {
+  const booking = await bookingsCollection().findOneAndUpdate(
+    { _id: id, status: "pending", paymentStatus: "unpaid" },
+    { $set: { status: "cancelled" } }
+  );
+  if (!booking) return false;
+
+  await equipmentCollection().updateOne(
+    { _id: booking.equipmentId },
+    { $inc: { availableQuantity: booking.quantity } }
+  );
+
+  if (booking.stripeSessionId) {
+    try {
+      await getStripe().checkout.sessions.expire(booking.stripeSessionId);
+    } catch {
+      // Already expired or completed, nothing more to do
+    }
+  }
+  return true;
+}
