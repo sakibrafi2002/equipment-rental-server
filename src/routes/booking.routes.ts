@@ -246,4 +246,23 @@ router.post("/:id/cancel", verifyToken, verifyRenter, async (req, res) => {
   res.status(409).json({ message: "This booking can no longer be cancelled." });
 });
 
+// Customer: my bookings, newest first, with pagination
+router.get("/mine", verifyToken, verifyRenter, async (req, res) => {
+  const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 10)));
+  const filter = { "customer.email": req.user!.email };
+
+  const [items, total] = await Promise.all([
+    bookingsCollection()
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    bookingsCollection().countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
+});
+
 export default router;
