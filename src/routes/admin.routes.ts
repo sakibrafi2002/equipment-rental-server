@@ -1,12 +1,25 @@
 import { Router } from "express";
 import { getDB } from "../config/db";
 import { verifyToken, verifyAdmin } from "../middleware/auth";
+import { escapeRegex } from "../utils/escape-regex";
 import { toObjectId } from "../utils/object-id";
 import { Equipment, EquipmentStatus } from "../types/equipment";
 
 const router = Router();
 
 const equipmentCollection = () => getDB().collection<Equipment>("equipment");
+
+const usersCollection = () => getDB().collection("user");
+
+const ROLES = ["customer", "owner", "admin"];
+
+// Matches the user whether its id is stored as an ObjectId or as text
+function userIdFilter(id: string) {
+  const objectId = toObjectId(id);
+  return objectId
+    ? { $or: [{ _id: objectId }, { _id: id }] }
+    : { _id: id };
+}
 
 const STATUSES = ["pending", "approved", "rejected"];
 
@@ -54,5 +67,54 @@ router.patch(
     res.json({ message: `Equipment ${status}.` });
   }
 );
+
+// Admin: all users, with search and pagination
+router.get("/users", verifyToken, verifyAdmin, async (req, res) => {
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 10)));
+
+  const pattern = new RegExp(escapeRegex(search), "i");
+  const filter = search ? { $or: [{ name: pattern }, { email: pattern }] } : {};
+
+  const [items, total] = await Promise.all([
+    usersCollection()
+      .find(filter, {
+        projection: { name: 1, email: 1, role: 1, image: 1, createdAt: 1 },
+      })
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    usersCollection().countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
+});
+
+// Admin: change a user's role
+router.patch("/users/:id/role", verifyToken, verifyAdmin, async (req, res) => {
+  const role: unknown = req.body?.role;
+  if (typeof role !== "string" || !ROLES.includes(role)) {
+    res.status(400).json({ message: "Role must be customer, owner or admin." });
+    return;
+  }
+
+  const user = await usersCollection().findOne(userIdFilter(String(req.params.id)));
+  if (!user) {
+    res.status(404).json({ message: "User not found." });
+    return;
+  }
+  if (user.email === req.user!.email) {
+    res.status(400).json({ message: "You cannot change your own role." });
+    return;
+  }
+
+  await usersCollection().updateOne(
+    { _id: user._id },
+    { $set: { role, updatedAt: new Date() } }
+  );
+  res.json({ message: `Role changed to ${role}.` });
+});
 
 export default router;
