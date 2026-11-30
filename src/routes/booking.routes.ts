@@ -2,7 +2,7 @@ import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { getDB } from "../config/db";
 import { getStripe } from "../config/stripe";
-import { verifyToken, verifyRenter } from "../middleware/auth";
+import { verifyToken, verifyRenter, verifyOwner } from "../middleware/auth";
 import { toObjectId } from "../utils/object-id";
 import { billingUnits, countDays, isDateString } from "../utils/pricing";
 import { Equipment, RentalType } from "../types/equipment";
@@ -251,6 +251,25 @@ router.get("/mine", verifyToken, verifyRenter, async (req, res) => {
   const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
   const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 10)));
   const filter = { "customer.email": req.user!.email };
+
+  const [items, total] = await Promise.all([
+    bookingsCollection()
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    bookingsCollection().countDocuments(filter),
+  ]);
+
+  res.json({ items, total, page, limit, totalPages: Math.ceil(total / limit) });
+});
+
+// Owner: bookings made on my equipment, newest first, with pagination
+router.get("/owner", verifyToken, verifyOwner, async (req, res) => {
+  const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 10)));
+  const filter = { "owner.email": req.user!.email };
 
   const [items, total] = await Promise.all([
     bookingsCollection()
