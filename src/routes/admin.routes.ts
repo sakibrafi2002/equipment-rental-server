@@ -4,6 +4,7 @@ import { verifyToken, verifyAdmin } from "../middleware/auth";
 import { escapeRegex } from "../utils/escape-regex";
 import { toObjectId } from "../utils/object-id";
 import { Equipment, EquipmentStatus } from "../types/equipment";
+import { Booking } from "../types/booking";
 
 const router = Router();
 
@@ -115,6 +116,51 @@ router.patch("/users/:id/role", verifyToken, verifyAdmin, async (req, res) => {
     { $set: { role, updatedAt: new Date() } }
   );
   res.json({ message: `Role changed to ${role}.` });
+});
+
+
+// Admin: delete a user (blocked while they still own equipment or have active bookings)
+router.delete("/users/:id", verifyToken, verifyAdmin, async (req, res) => {
+  const db = getDB();
+  const user = await usersCollection().findOne(userIdFilter(String(req.params.id)));
+  if (!user) {
+    res.status(404).json({ message: "User not found." });
+    return;
+  }
+  if (user.email === req.user!.email) {
+    res.status(400).json({ message: "You cannot delete your own account." });
+    return;
+  }
+
+  const ownsEquipment = await db
+    .collection<Equipment>("equipment")
+    .findOne({ "owner.email": user.email });
+  if (ownsEquipment) {
+    res.status(409).json({
+      message: "This user still owns equipment. Delete their equipment first.",
+    });
+    return;
+  }
+
+  const activeBooking = await db.collection<Booking>("bookings").findOne({
+    $or: [{ "customer.email": user.email }, { "owner.email": user.email }],
+    status: { $in: ["pending", "confirmed"] },
+  });
+  if (activeBooking) {
+    res.status(409).json({
+      message: "This user has active bookings and cannot be deleted yet.",
+    });
+    return;
+  }
+
+  // Remove the login data, saved favorites, and then the user itself
+  const userIds = [user._id, String(user._id)];
+  await db.collection("session").deleteMany({ userId: { $in: userIds } });
+  await db.collection("account").deleteMany({ userId: { $in: userIds } });
+  await db.collection("favorites").deleteMany({ userEmail: user.email });
+  await usersCollection().deleteOne({ _id: user._id });
+
+  res.json({ message: "User deleted." });
 });
 
 export default router;
