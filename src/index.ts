@@ -10,6 +10,7 @@ import bookingRoutes from "./routes/booking.routes";
 import paymentRoutes from "./routes/payment.routes";
 import profileRoutes from "./routes/profile.routes";
 import analyticsRoutes from "./routes/analytics.routes";
+import contactRoutes from "./routes/contact.routes";
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -25,6 +26,7 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/analytics", analyticsRoutes);
+app.use("/api/contact", contactRoutes);
 
 app.get("/", (_req: Request, res: Response) => {
   res.send("Equipment Rental Platform server is running");
