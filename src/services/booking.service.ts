@@ -3,6 +3,7 @@ import { getDB } from "../config/db";
 import { getStripe } from "../config/stripe";
 import { Booking } from "../types/booking";
 import { Equipment } from "../types/equipment";
+import { notifyBookingCompleted } from "./notification.service";
 
 const bookingsCollection = () => getDB().collection<Booking>("bookings");
 const equipmentCollection = () => getDB().collection<Equipment>("equipment");
@@ -11,13 +12,18 @@ const equipmentCollection = () => getDB().collection<Equipment>("equipment");
 export async function completeBooking(id: ObjectId): Promise<boolean> {
   const booking = await bookingsCollection().findOneAndUpdate(
     { _id: id, status: "confirmed", paymentStatus: "paid" },
-    { $set: { status: "completed" } }
+    { $set: { status: "completed" } },
   );
   if (!booking) return false;
 
   await equipmentCollection().updateOne(
     { _id: booking.equipmentId },
-    { $inc: { availableQuantity: booking.quantity } }
+    { $inc: { availableQuantity: booking.quantity } },
+  );
+
+  // Send the emails in the background; a failure must not undo the booking
+  void notifyBookingCompleted({ ...booking, status: "completed" }).catch(
+    (error) => console.error("Could not send completion emails:", error),
   );
   return true;
 }
@@ -26,13 +32,13 @@ export async function completeBooking(id: ObjectId): Promise<boolean> {
 export async function cancelUnpaidBooking(id: ObjectId): Promise<boolean> {
   const booking = await bookingsCollection().findOneAndUpdate(
     { _id: id, status: "pending", paymentStatus: "unpaid" },
-    { $set: { status: "cancelled" } }
+    { $set: { status: "cancelled" } },
   );
   if (!booking) return false;
 
   await equipmentCollection().updateOne(
     { _id: booking.equipmentId },
-    { $inc: { availableQuantity: booking.quantity } }
+    { $inc: { availableQuantity: booking.quantity } },
   );
 
   if (booking.stripeSessionId) {
