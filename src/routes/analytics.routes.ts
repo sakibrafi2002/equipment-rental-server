@@ -139,4 +139,65 @@ router.get("/admin", verifyToken, verifyAdmin, async (_req, res) => {
   });
 });
 
+// Owner: analytics for my own equipment and rentals
+router.get("/owner", verifyToken, verifyOwner, async (req, res) => {
+  const db = getDB();
+  const email = req.user!.email;
+  const since = windowStart(MONTHS);
+  const months = lastMonths(MONTHS);
+
+  const [
+    totalListedEquipment,
+    completedRentals,
+    activeRentals,
+    earningsRows,
+    monthlyEarningRows,
+    equipmentByStatus,
+  ] = await Promise.all([
+    db.collection("equipment").countDocuments({ "owner.email": email }),
+    db.collection("bookings").countDocuments({ "owner.email": email, status: "completed" }),
+    db.collection("bookings").countDocuments({ "owner.email": email, status: "confirmed" }),
+    db
+      .collection("payments")
+      .aggregate([
+        { $match: { ownerEmail: email } },
+        { $group: { _id: null, total: { $sum: "$amount" } } },
+      ])
+      .toArray(),
+    db
+      .collection("payments")
+      .aggregate([
+        { $match: { ownerEmail: email, createdAt: { $gte: since } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
+            earnings: { $sum: "$amount" },
+          },
+        },
+      ])
+      .toArray(),
+    countsBy("equipment", "status", { "owner.email": email }),
+  ]);
+
+  const earningsByMonth = toMap(monthlyEarningRows, "earnings");
+
+  res.json({
+    totals: {
+      totalListedEquipment,
+      completedRentals,
+      activeRentals,
+      totalEarnings: round2(Number(earningsRows[0]?.total ?? 0)),
+    },
+    monthly: months.map((month) => ({
+      month,
+      earnings: round2(earningsByMonth.get(month) ?? 0),
+    })),
+    equipmentByStatus: {
+      pending: equipmentByStatus.pending ?? 0,
+      approved: equipmentByStatus.approved ?? 0,
+      rejected: equipmentByStatus.rejected ?? 0,
+    },
+  });
+});
+
 export default router;
