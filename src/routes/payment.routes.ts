@@ -3,12 +3,13 @@ import { getDB } from "../config/db";
 import { getStripe } from "../config/stripe";
 import { verifyToken, verifyRenter } from "../middleware/auth";
 import { toObjectId } from "../utils/object-id";
-import { Booking, Payment } from "../types/booking";
+import { Booking } from "../types/booking";
+import { markBookingPaid } from "../services/payment.service";
 
 const router = Router();
 
 const bookingsCollection = () => getDB().collection<Booking>("bookings");
-const paymentsCollection = () => getDB().collection<Payment>("payments");
+// const paymentsCollection = () => getDB().collection<Payment>("payments");
 
 // Customer: confirm a Stripe payment after returning from Checkout
 router.post("/confirm", verifyToken, verifyRenter, async (req, res) => {
@@ -49,38 +50,40 @@ router.post("/confirm", verifyToken, verifyRenter, async (req, res) => {
     return;
   }
 
-  // Mark the booking as paid (this only changes it once)
-  await bookingsCollection().updateOne(
-    { _id: bookingId, paymentStatus: "unpaid", status: "pending" },
-    {
-      $set: {
-        paymentStatus: "paid",
-        status: "confirmed",
-        paidAt: new Date(),
-      },
-    }
-  );
+  // // Mark the booking as paid (this only changes it once)
+  // await bookingsCollection().updateOne(
+  //   { _id: bookingId, paymentStatus: "unpaid", status: "pending" },
+  //   {
+  //     $set: {
+  //       paymentStatus: "paid",
+  //       status: "confirmed",
+  //       paidAt: new Date(),
+  //     },
+  //   }
+  // );
 
-  // Record the transaction (only one record per Stripe session)
-  await paymentsCollection().updateOne(
-    { stripeSessionId: session.id },
-    {
-      $setOnInsert: {
-        bookingId,
-        customerEmail: booking.customer.email,
-        ownerEmail: booking.owner.email,
-        amount: (session.amount_total ?? 0) / 100,
-        currency: session.currency ?? "usd",
-        paymentIntentId:
-          typeof session.payment_intent === "string"
-            ? session.payment_intent
-            : null,
-        status: "succeeded",
-        createdAt: new Date(),
-      },
-    },
-    { upsert: true }
-  );
+  // // Record the transaction (only one record per Stripe session)
+  // await paymentsCollection().updateOne(
+  //   { stripeSessionId: session.id },
+  //   {
+  //     $setOnInsert: {
+  //       bookingId,
+  //       customerEmail: booking.customer.email,
+  //       ownerEmail: booking.owner.email,
+  //       amount: (session.amount_total ?? 0) / 100,
+  //       currency: session.currency ?? "usd",
+  //       paymentIntentId:
+  //         typeof session.payment_intent === "string"
+  //           ? session.payment_intent
+  //           : null,
+  //       status: "succeeded",
+  //       createdAt: new Date(),
+  //     },
+  //   },
+  //   { upsert: true }
+  // );
+
+  await markBookingPaid(booking, session);
 
   const updated = await bookingsCollection().findOne({ _id: bookingId });
   if (!updated || updated.status !== "confirmed") {
