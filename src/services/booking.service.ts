@@ -21,10 +21,12 @@ export async function completeBooking(id: ObjectId): Promise<boolean> {
     { $inc: { availableQuantity: booking.quantity } },
   );
 
-  // Send the emails in the background; a failure must not undo the booking
-  void notifyBookingCompleted({ ...booking, status: "completed" }).catch(
-    (error) => console.error("Could not send completion emails:", error),
-  );
+  // Wait for the emails so they are sent before a serverless function stops
+  try {
+    await notifyBookingCompleted({ ...booking, status: "completed" });
+  } catch (error) {
+    console.error("Could not send completion emails:", error);
+  }
   return true;
 }
 
