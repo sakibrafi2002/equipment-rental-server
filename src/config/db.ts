@@ -23,3 +23,16 @@ export function getDB(): Db {
   }
   return db;
 }
+
+let connecting: Promise<Db> | null = null;
+
+// Connects once and reuses the connection while the function stays warm
+export function ensureDB(): Promise<Db> {
+  if (!connecting) {
+    connecting = connectDB().catch((error) => {
+      connecting = null;
+      throw error;
+    });
+  }
+  return connecting;
+}
