@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { getDB } from "../config/db";
+import { Document, Filter } from "mongodb";
 import { verifyToken, verifyAdmin } from "../middleware/auth";
 import { escapeRegex } from "../utils/escape-regex";
 import { toObjectId } from "../utils/object-id";
@@ -16,11 +17,14 @@ const usersCollection = () => getDB().collection("user");
 const ROLES = ["customer", "owner", "admin"];
 
 // Matches the user whether its id is stored as an ObjectId or as text
-function userIdFilter(id: string) {
+function userIdFilter(id: string): Filter<Document> {
   const objectId = toObjectId(id);
-  return objectId
+  const filter = objectId
     ? { $or: [{ _id: objectId }, { _id: id }] }
     : { _id: id };
+
+  // MongoDB's types only allow ObjectId ids, so we tell TypeScript this is intended
+  return filter as unknown as Filter<Document>;
 }
 
 const STATUSES = ["pending", "approved", "rejected"];
